@@ -1,0 +1,10 @@
+CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL COLLATE NOCASE, display_name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('admin','camera')), password_hash TEXT, auth_id TEXT, blocked INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
+CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), expires_at INTEGER NOT NULL);
+CREATE INDEX sessions_user ON sessions(user_id);
+CREATE TABLE attempts (key TEXT PRIMARY KEY, attempts INTEGER NOT NULL, expires_at INTEGER NOT NULL);
+CREATE TABLE uploads (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), request_id TEXT NOT NULL, event TEXT NOT NULL, event_date TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', filename TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL CHECK(size>0), modified INTEGER NOT NULL, fingerprint TEXT NOT NULL, sha256 TEXT NOT NULL, object_key TEXT UNIQUE NOT NULL, upload_id TEXT, status TEXT NOT NULL CHECK(status IN ('creating','pending','completing','completed','deleting','deleted','cancelled')), created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, completed_at INTEGER, expires_at INTEGER, received_at INTEGER, UNIQUE(user_id,request_id));
+CREATE INDEX uploads_status ON uploads(status,expires_at,updated_at);
+CREATE INDEX uploads_user ON uploads(user_id,created_at);
+CREATE TABLE parts (upload_id TEXT NOT NULL REFERENCES uploads(id), part_number INTEGER NOT NULL, etag TEXT NOT NULL, size INTEGER NOT NULL, PRIMARY KEY(upload_id,part_number));
+CREATE TABLE activity (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT, action TEXT NOT NULL, upload_id TEXT, detail TEXT NOT NULL, created_at INTEGER NOT NULL);
+CREATE TABLE usage (month TEXT PRIMARY KEY, writes INTEGER NOT NULL DEFAULT 0, reads INTEGER NOT NULL DEFAULT 0);

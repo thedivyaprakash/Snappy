@@ -1,0 +1,1 @@
+{"Rules":[{"ID":"abort-incomplete-after-7-days","Status":"Enabled","Filter":{"Prefix":""},"AbortIncompleteMultipartUpload":{"DaysAfterInitiation":7}},{"ID":"expire-completed-backstop","Status":"Enabled","Filter":{"Prefix":""},"Expiration":{"Days":8}}]}

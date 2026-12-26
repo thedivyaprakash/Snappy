@@ -1,0 +1,1 @@
+[{"AllowedOrigins":["https://REPLACE_WITH_APP_ORIGIN"],"AllowedMethods":["GET","HEAD","PUT"],"AllowedHeaders":["Content-Type","Content-Length","Range","x-amz-*"],"ExposeHeaders":["ETag","Content-Length","Content-Range","Accept-Ranges"],"MaxAgeSeconds":300}]

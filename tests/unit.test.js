@@ -1,0 +1,8 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {CHUNK,partSize,safeName,validateUpload,disposition} from '../worker/util.js';
+import {pgQuery} from '../worker/database.js';
+import {AwsClient} from 'aws4fetch';
+test('multipart chunk sizing and names',()=>{assert.equal(partSize(CHUNK+15,1),CHUNK);assert.equal(partSize(CHUNK+15,2),15);assert.notEqual(safeName('../evil/file.mp4'),'../evil/file.mp4');assert.ok(!disposition('bad\r\nname').includes('\n'));assert.throws(()=>validateUpload({},9500000000))});
+test('production SQL translation preserves bound placeholders and conflict handling',()=>{assert.equal(pgQuery('INSERT OR IGNORE INTO usage(month) VALUES(?)'),'INSERT INTO usage(month) VALUES($1) ON CONFLICT DO NOTHING');assert.equal(pgQuery('SELECT * FROM uploads WHERE id=? AND status=?'),'SELECT * FROM uploads WHERE id=$1 AND status=$2')});
+test('presigned upload authorization includes exact Content-Length and query expiration',async()=>{const c=new AwsClient({accessKeyId:'not-real',secretAccessKey:'not-real',region:'auto',service:'s3'});const url=new URL('https://example.r2.cloudflarestorage.com/private/file?uploadId=fake&partNumber=1&X-Amz-Expires=300');const r=await c.sign(url.toString(),{method:'PUT',headers:{'Content-Length':String(CHUNK)},aws:{signQuery:true,allHeaders:true}});const q=new URL(r.url).searchParams;assert.ok(q.get('X-Amz-SignedHeaders').includes('content-length'));assert.equal(q.get('X-Amz-Expires'),'300')});

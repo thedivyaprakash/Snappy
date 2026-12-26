@@ -1,0 +1,19 @@
+name: Verify source (no deploy)
+on: [push, pull_request]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run db:local
+      - run: |
+          npx wrangler dev --local --ip 127.0.0.1 --port 8787 > worker.log 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          for i in {1..40}; do curl -sf http://127.0.0.1:8787/api/health && break; sleep 1; done
+          npm test
