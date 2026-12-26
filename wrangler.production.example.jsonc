@@ -1,0 +1,12 @@
+{
+ "$schema":"node_modules/wrangler/config-schema.json",
+ "name":"snappy-production",
+ "main":"worker/index.js",
+ "compatibility_date":"2026-12-20",
+ "compatibility_flags":["nodejs_compat"],
+ "assets":{"directory":"./dist","binding":"ASSETS","not_found_handling":"single-page-application","run_worker_first":["/api/*"]},
+ "vars":{"APP_ENV":"production","STORAGE_CAP":"9500000000","R2_BUCKET_NAME":"REPLACE_PRIVATE_R2_BUCKET","R2_ACCOUNT_ID":"REPLACE_ACCOUNT_ID","RETENTION_DAYS":"7","UNFINISHED_HOURS":"48","MAX_WRITE_OPS":"850000","MAX_READ_OPS":"8500000","AUTH_EMAIL_DOMAIN":"REPLACE_INTERNAL_EMAIL_DOMAIN","SUPABASE_URL":"https://REPLACE.supabase.co","ENABLE_WORKER_ZIP":"false"},
+ "hyperdrive":[{"binding":"HYPERDRIVE","id":"REPLACE_HYPERDRIVE_ID"}],
+ "r2_buckets":[{"binding":"MEDIA","bucket_name":"REPLACE_PRIVATE_R2_BUCKET"}],
+ "triggers":{"crons":["0 * * * *"]}
+}

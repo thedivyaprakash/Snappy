@@ -1,0 +1,3 @@
+# Local emulator only; never publish these credentials.
+LOCAL_ADMIN_PASSWORD=LocalAdmin-2026!
+LOCAL_CAMERA_PASSWORD=LocalCamera-2026!
