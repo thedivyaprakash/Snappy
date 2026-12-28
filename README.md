@@ -72,3 +72,10 @@ Production should use the supplied `wrangler.production.example.jsonc` (copy to 
 - 7-day automatic deletion can expire unacknowledged files; an expiry indicator is shown and undownloaded media is visible. Staff should copy files promptly; original phone files are never automatically removed.
 - All production external integration remains unverified until credentials are supplied. Data integrity for individually downloaded files can be checked using the SHA-256 stored in the server record. A download click does not prove a successful save.
 - Office should retain WhatsApp as backup during pilot. Start with 4–5 users, expand only after acceptance tests.
+
+
+## Password-free pilot deployment
+
+The public test workspace is intentionally limited to 500 MB; use only non-sensitive sample media. The 9.5 GB shared-storage target remains available when authentication is restored. The pilot streams 8 MiB upload parts and original downloads through the private R2 Worker binding, bypassing S3 signing credentials and the Vercel proxy for media bytes. Only the approved Vercel origin is allowed cross-origin access to pilot media endpoints. Existing aborted uploads can be resumed by reselecting originals, or cancelled using **Cancel selected** to release reservations. Completed media still expires after seven days.
+
+GitHub Actions tests the authenticated local emulator and the password-free pilot separately. On main, deployment uses `wrangler.pilot.jsonc` only when repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are configured. Keep the token scoped to deploying the existing Worker; never commit credentials. If secrets are absent, the deployment step reports that it was skipped. Vercel handles frontend deployment separately. Production acceptance requires testing the live Worker and actual devices after deployment.
