@@ -1,10 +1,22 @@
 import {database} from './database.js';
 import {ZipWriter} from '@zip.js/zip.js';
 import {CHUNK,DAY,now,id,fail,json,safeName,safeMime,partSize,validateUpload,disposition,uuid} from './util.js';
-import {auth,login,logout,cleanUser,createUser,resetPassword} from './auth.js';
+import {auth,login,logout,cleanUser,createUser,resetPassword,bootstrap} from './auth.js';
 import {cap,local,usage,summary,getUpload,listParts,signPart,signedGet,log,reconcileCompleted,erase,cleanup} from './storage.js';
 const publicRow=r=>({id:r.id,user_id:r.user_id,uploader:r.uploader,event:r.event,event_date:r.event_date,description:r.description,filename:r.filename,mime:r.mime,size:r.size,modified:r.modified,sha256:r.sha256,status:r.status,created_at:r.created_at,completed_at:r.completed_at,expires_at:r.expires_at,received_at:r.received_at,request_id:r.request_id});
 const admin=u=>{if(u.role!=='admin')fail(403,'Administrator permission required.')};
+const mediaManager=u=>{if(u.role!=='admin'&&!u.test_mode)fail(403,'Administrator permission required.')};
+const guestMode=env=>env.GUEST_TEST_MODE==='true';
+const guestId='b021ce6a-88b0-4e1e-bf57-a21d5ab07d99';
+async function guestUser(env){
+ const username='snappy-test-guest';
+ await bootstrap(env);
+ const existing=await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(guestId).first();
+ if(!existing)await env.DB.prepare('INSERT OR IGNORE INTO users(id,username,display_name,role,created_at) VALUES(?,?,?,?,?)').bind(guestId,username,'Test workspace','camera',now()).run();
+ const row=await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(guestId).first();
+ if(!row||row.username!==username||row.role!=='camera'||row.auth_id||row.password_hash||row.blocked)fail(503,'Test workspace unavailable.');
+ return {...row,test_mode:true};
+}
 async function body(req){if(Number(req.headers.get('content-length')||0)>262144)fail(413,'Request too large.');try{return await req.json()}catch{fail(400,'Invalid JSON.')}}
 function guard(req){if(['POST','PUT','PATCH','DELETE'].includes(req.method)){const origin=req.headers.get('origin');if(origin&&origin!==new URL(req.url).origin)fail(403,'Cross-origin request rejected.');if(req.headers.get('sec-fetch-site')==='cross-site')fail(403,'Cross-site request rejected.')}}
 async function init(env,u,b){validateUpload(b,cap(env));
@@ -31,12 +43,12 @@ async function complete(env,u,row){if(row.status==='completed')return publicRow(
 async function selectFiles(env,u,ids){if(!Array.isArray(ids)||ids.length<1||ids.length>1000||ids.some(x=>!uuid(x)))fail(400,'Select 1–1000 files.');const unique=[...new Set(ids)],rows=[];for(let i=0;i<unique.length;i+=75){const group=unique.slice(i,i+75);const r=await env.DB.prepare("SELECT * FROM uploads WHERE id IN ("+group.map(()=>'?').join(',')+") AND status='completed' AND expires_at>? AND (?='admin' OR user_id=?)").bind(...group,now(),u.role,u.id).all();rows.push(...r.results)}if(rows.length!==unique.length)fail(410,'A selected file is unavailable or unauthorized.');return rows}
 async function zipResponse(env,u,rows,ctx){if(!local(env)&&env.ENABLE_WORKER_ZIP!=='true')fail(409,'Use a desktop Chromium browser for direct-to-disk ZIP downloads. Server ZIP requires an approved deployment configuration.');await usage(env,0,rows.length);const pipe=new TransformStream();const writer=new ZipWriter(pipe.writable,{useWebWorkers:false,level:0,zip64:true,bufferedWrite:false});const job=(async()=>{const used=new Set();try{for(const r of rows){const obj=await env.MEDIA.get(r.object_key);if(!obj)throw Error('File unavailable');let name=safeName(r.filename);if(used.has(name))name=r.id.slice(0,8)+'_'+name;used.add(name);await writer.add(name,obj.body,{level:0,zip64:true,useWebWorkers:false,bufferedWrite:false});}await writer.close();}catch(e){console.error('ZIP failed',e.message);try{await pipe.writable.abort(e)}catch{}}})();ctx.waitUntil(job);return new Response(pipe.readable,{headers:{'content-type':'application/zip','content-disposition':'attachment; filename="snappy-media.zip"','cache-control':'no-store','x-content-type-options':'nosniff'}})}
 async function api(req,env,ctx){guard(req);const {pathname,searchParams}=new URL(req.url),m=req.method;
- if(pathname==='/api/login'&&m==='POST')return login(req,env,await body(req));
- if(pathname==='/api/logout'&&m==='POST')return logout(req,env);
- if(pathname==='/api/health')return json({ok:true,mode:local(env)?'local':'production',chunkSize:CHUNK});
- const u=await auth(req,env);
- if(pathname==='/api/me')return json({user:cleanUser(u),local:local(env)});
- if(pathname==='/api/storage')return json(await summary(env));
+ if(pathname==='/api/login'&&m==='POST'){if(guestMode(env))fail(403,'Login is disabled in test mode.');return login(req,env,await body(req));}
+ if(pathname==='/api/logout'&&m==='POST'){if(guestMode(env))fail(403,'Login is disabled in test mode.');return logout(req,env);}
+ if(pathname==='/api/health')return json({ok:true,mode:local(env)?'local':'production',testMode:guestMode(env),chunkSize:CHUNK});
+ const u=guestMode(env)?await guestUser(env):await auth(req,env);
+ if(pathname==='/api/me')return json({user:{...cleanUser(u),test_mode:!!u.test_mode},local:local(env)});
+ if(pathname==='/api/storage')return json(await summary(env,u.test_mode?u.id:null));
  if(pathname==='/api/files'&&m==='GET'){const rows=await env.DB.prepare("SELECT a.*,u.display_name AS uploader FROM uploads a JOIN users u ON a.user_id=u.id WHERE a.status='completed' AND a.expires_at>? AND (?='admin' OR a.user_id=?) ORDER BY a.created_at DESC LIMIT 2000").bind(now(),u.role,u.id).all();return json({files:rows.results.map(publicRow)})}
  if(pathname==='/api/uploads'&&m==='GET'){const rows=await env.DB.prepare("SELECT * FROM uploads WHERE user_id=? AND status IN ('creating','pending','completing') ORDER BY created_at DESC LIMIT 1000").bind(u.id).all();return json({uploads:rows.results.map(publicRow)})}
  if(pathname==='/api/uploads'&&m==='POST')return json(await init(env,u,await body(req)),201);
@@ -54,11 +66,11 @@ async function api(req,env,ctx){guard(req);const {pathname,searchParams}=new URL
  if(match){const row=await getUpload(env,u,match[1],u.role==='admin');const action=match[2];if(row.status!=='completed'||row.expires_at<=now())fail(410,'File has expired or is unavailable.');
  if(action==='url'&&m==='GET')return json({url:await signedGet(env,row,searchParams.get('inline')==='1'&&/^(image\/(jpeg|png|webp|gif)|video\/(mp4|webm|quicktime))$/.test(row.mime)),filename:row.filename,sha256:row.sha256});
  if(action==='download'&&m==='GET'){const inline=searchParams.get('inline')==='1'&&/^(image\/(jpeg|png|webp|gif)|video\/(mp4|webm|quicktime))$/.test(row.mime);if(!local(env)){if(!inline)await log(env,u,'download requested',row.id,row.filename);return Response.redirect(await signedGet(env,row,inline),302);}await usage(env,0,1);const obj=await env.MEDIA.get(row.object_key,{range:req.headers});if(!obj)fail(410,'File no longer in storage.');const headers=new Headers({'content-type':inline?row.mime:'application/octet-stream','content-disposition':disposition(row.filename,inline),'cache-control':'private, no-store','accept-ranges':'bytes','x-content-type-options':'nosniff'});let status=200;if(obj.range&&'offset' in obj.range&&req.headers.has('range')){status=206;headers.set('content-range',`bytes ${obj.range.offset}-${obj.range.offset+obj.range.length-1}/${row.size}`);headers.set('content-length',String(obj.range.length))}else headers.set('content-length',String(row.size));if(!inline)await log(env,u,'download requested',row.id,row.filename);return new Response(obj.body,{status,headers})}
- if(action==='receive'&&m==='POST'){admin(u);await env.DB.prepare('UPDATE uploads SET received_at=COALESCE(received_at,?) WHERE id=?').bind(now(),row.id).run();await log(env,u,'receipt confirmed',row.id,row.filename);return json({ok:true})}
- if(action==='delete'&&m==='DELETE'){admin(u);const b=await body(req);if(b.confirm!==true)fail(400,'Explicit deletion confirmation required.');await erase(env,row,u,'deleted');return json({ok:true})}}
+ if(action==='receive'&&m==='POST'){mediaManager(u);await env.DB.prepare('UPDATE uploads SET received_at=COALESCE(received_at,?) WHERE id=?').bind(now(),row.id).run();await log(env,u,'receipt confirmed',row.id,row.filename);return json({ok:true})}
+ if(action==='delete'&&m==='DELETE'){mediaManager(u);const b=await body(req);if(b.confirm!==true)fail(400,'Explicit deletion confirmation required.');await erase(env,row,u,'deleted');return json({ok:true})}}
  if(pathname==='/api/bulk/zip-form'&&m==='POST'){const b=await req.formData();let ids;try{ids=JSON.parse(b.get('ids'))}catch{fail(400,'Invalid selection.')}return zipResponse(env,u,await selectFiles(env,u,ids),ctx)}
  if(pathname==='/api/bulk/zip'&&m==='POST'){const b=await body(req);return zipResponse(env,u,await selectFiles(env,u,b.ids),ctx)}
- if(pathname==='/api/bulk/receipt'&&m==='POST'){admin(u);const b=await body(req);if(b.confirm!==true)fail(400,'Confirm successful local download.');const rows=await selectFiles(env,u,b.ids);for(let i=0;i<rows.length;i+=40){const group=rows.slice(i,i+40);await env.DB.batch(group.flatMap(r=>[env.DB.prepare('UPDATE uploads SET received_at=COALESCE(received_at,?) WHERE id=?').bind(now(),r.id),env.DB.prepare('INSERT INTO activity(user_id,action,upload_id,detail,created_at) VALUES(?,?,?,?,?)').bind(u.id,'receipt confirmed',r.id,r.filename,now())]))}return json({ok:true})}
+ if(pathname==='/api/bulk/receipt'&&m==='POST'){mediaManager(u);const b=await body(req);if(b.confirm!==true)fail(400,'Confirm successful local download.');const rows=await selectFiles(env,u,b.ids);for(let i=0;i<rows.length;i+=40){const group=rows.slice(i,i+40);await env.DB.batch(group.flatMap(r=>[env.DB.prepare('UPDATE uploads SET received_at=COALESCE(received_at,?) WHERE id=?').bind(now(),r.id),env.DB.prepare('INSERT INTO activity(user_id,action,upload_id,detail,created_at) VALUES(?,?,?,?,?)').bind(u.id,'receipt confirmed',r.id,r.filename,now())]))}return json({ok:true})}
  if(pathname==='/api/users'&&m==='GET'){admin(u);return json({users:(await env.DB.prepare('SELECT * FROM users ORDER BY created_at').all()).results.map(cleanUser)})}
  if(pathname==='/api/users'&&m==='POST'){admin(u);const userId=await createUser(env,await body(req));await log(env,u,'account created',null,userId);return json({id:userId},201)}
  match=pathname.match(/^\/api\/users\/([a-f0-9-]+)$/);if(match&&m==='PATCH'){admin(u);const target=await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(match[1]).first();if(!target||target.role==='admin')fail(403,'Only camera accounts can be managed here.');const b=await body(req);if(typeof b.blocked==='boolean'){await env.DB.batch([env.DB.prepare('UPDATE users SET blocked=? WHERE id=?').bind(Number(b.blocked),target.id),env.DB.prepare('DELETE FROM sessions WHERE user_id=?').bind(target.id)]);await log(env,u,b.blocked?'account blocked':'account unblocked',null,target.username)}if(b.password!==undefined){await resetPassword(env,target,b.password);await log(env,u,'password reset',null,target.username)}return json({ok:true})}
