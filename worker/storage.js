@@ -1,6 +1,7 @@
 import {AwsClient} from 'aws4fetch';
 import {CHUNK,DAY,now,month,fail,partSize,disposition} from './util.js';
-export const cap=env=>Math.min(Number(env.STORAGE_CAP||9500000000),env.GUEST_TEST_MODE==='true'?500000000:Infinity);
+const safeCap=(value,fallback)=>{const n=Number(value);return Number.isSafeInteger(n)&&n>0?n:fallback};
+export const cap=env=>Math.min(safeCap(env.STORAGE_CAP,9500000000),9500000000,env.GUEST_TEST_MODE==='true'?safeCap(env.GUEST_STORAGE_CAP,500000000):Infinity);
 export const local=env=>env.APP_ENV==='local';
 // Password-free pilots use the private R2 binding through the Worker. No S3
 // credentials or bucket CORS are required; the browser still sends only chunks.
