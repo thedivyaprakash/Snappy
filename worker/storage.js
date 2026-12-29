@@ -7,6 +7,7 @@ export const local=env=>env.APP_ENV==='local';
 // credentials or bucket CORS are required; the browser still sends only chunks.
 export const proxyMedia=env=>local(env)||env.GUEST_TEST_MODE==='true';
 const mediaPath=(env,path)=>local(env)?path:new URL(path,env.PUBLIC_WORKER_ORIGIN||'https://snappy-production.divyaprakash1215.workers.dev').href;
+export const directPartBase=(env,row)=>proxyMedia(env)?mediaPath(env,'/api/uploads/'+row.id+'/part/'):null;
 const signer=env=>new AwsClient({accessKeyId:env.R2_ACCESS_KEY_ID,secretAccessKey:env.R2_SECRET_ACCESS_KEY,service:'s3',region:'auto',retries:0});
 function r2url(env,key){if(!env.R2_ACCOUNT_ID||!env.R2_ACCESS_KEY_ID||!env.R2_SECRET_ACCESS_KEY||!env.R2_BUCKET_NAME)fail(503,'R2 signing is not configured.');return new URL('https://'+env.R2_ACCOUNT_ID+'.r2.cloudflarestorage.com/'+env.R2_BUCKET_NAME+'/'+key.split('/').map(encodeURIComponent).join('/'))}
 export async function usage(env,writes=0,reads=0){const m=month();await env.DB.prepare('INSERT OR IGNORE INTO usage(month) VALUES(?)').bind(m).run();const maxW=Number(env.MAX_WRITE_OPS||850000),maxR=Number(env.MAX_READ_OPS||8500000);const r=await env.DB.prepare('UPDATE usage SET writes=writes+?,reads=reads+? WHERE month=? AND writes+?<=? AND reads+?<=?').bind(writes,reads,m,writes,maxW,reads,maxR).run();if(!r.meta.changes)fail(429,'Monthly operation safety limit reached. Contact administrator.')}

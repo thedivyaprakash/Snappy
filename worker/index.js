@@ -2,7 +2,7 @@ import {database} from './database.js';
 import {ZipWriter} from '@zip.js/zip.js';
 import {CHUNK,DAY,now,id,fail,json,safeName,safeMime,partSize,validateUpload,disposition,uuid} from './util.js';
 import {auth,login,logout,cleanUser,createUser,resetPassword,bootstrap} from './auth.js';
-import {cap,local,proxyMedia,usage,summary,getUpload,listParts,signPart,signedGet,log,reconcileCompleted,erase,cleanup} from './storage.js';
+import {cap,local,proxyMedia,usage,summary,getUpload,listParts,signPart,directPartBase,signedGet,log,reconcileCompleted,erase,cleanup} from './storage.js';
 const publicRow=r=>({id:r.id,user_id:r.user_id,uploader:r.uploader,event:r.event,event_date:r.event_date,description:r.description,filename:r.filename,mime:r.mime,size:r.size,modified:r.modified,sha256:r.sha256,status:r.status,created_at:r.created_at,completed_at:r.completed_at,expires_at:r.expires_at,received_at:r.received_at,request_id:r.request_id});
 const admin=u=>{if(u.role!=='admin')fail(403,'Administrator permission required.')};
 const mediaManager=u=>{if(u.role!=='admin'&&!u.test_mode)fail(403,'Administrator permission required.')};
@@ -66,7 +66,7 @@ async function api(req,env,ctx){guard(req,env);const {pathname,searchParams}=new
  if(pathname==='/api/storage')return json(await summary(env,u.test_mode?u.id:null));
  if(pathname==='/api/files'&&m==='GET'){const rows=await env.DB.prepare("SELECT a.*,u.display_name AS uploader FROM uploads a JOIN users u ON a.user_id=u.id WHERE a.status='completed' AND a.expires_at>? AND (?='admin' OR a.user_id=?) ORDER BY a.created_at DESC LIMIT 2000").bind(now(),u.role,u.id).all();return json({files:rows.results.map(publicRow)})}
  if(pathname==='/api/uploads'&&m==='GET'){const rows=await env.DB.prepare("SELECT a.*,COALESCE((SELECT SUM(p.size) FROM parts p WHERE p.upload_id=a.id),0) AS uploaded_bytes FROM uploads a WHERE user_id=? AND status IN ('creating','pending','completing') ORDER BY created_at DESC LIMIT 1000").bind(u.id).all();return json({uploads:rows.results.map(r=>({...publicRow(r),uploaded_bytes:Number(r.uploaded_bytes||0)}))})}
- if(pathname==='/api/uploads'&&m==='POST')return json(await init(env,u,await body(req)),201);
+ if(pathname==='/api/uploads'&&m==='POST'){const row=await init(env,u,await body(req));return json({...row,partUploadBase:row.status==='pending'?directPartBase(env,row):null},201)}
  let match=pathname.match(/^\/api\/uploads\/([a-f0-9-]+)(?:\/(sign|ack|complete|part)(?:\/(\d+))?)?$/);
  if(match){let row=await getUpload(env,u,match[1]);const action=match[2],n=Number(match[3]);
  if(!action&&m==='GET'){if(row.status==='completing')row=await reconcileCompleted(env,row);return json({...publicRow(row),parts:await listParts(env,row)})}

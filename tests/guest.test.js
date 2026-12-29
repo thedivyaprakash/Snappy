@@ -11,9 +11,10 @@ test('password-free pilot: binding transport, safe CORS, resume, original bytes 
  const me=await request('/api/me');assert.equal(me.status,200);assert.equal((await me.json()).user.test_mode,true);
  const health=await (await request('/api/health')).json();assert.equal(health.mediaTransport,'worker-binding');
  const data=randomBytes(chunk+1234);
- const start=await post('/api/uploads',{requestId:randomUUID(),event:'Pilot integration',eventDate:'2026-12-28',description:'',filename:'original.mp4',mime:'video/mp4',size:data.length,modified:1,sha256:sha(data),fingerprint:sha(data)});
+ const start=await post('/api/uploads',{requestId:randomUUID(),event:'',eventDate:'2026-12-28',description:'',filename:'original.mp4',mime:'video/mp4',size:data.length,modified:1,sha256:sha(data),fingerprint:sha(data)});
  assert.equal(start.status,201,await start.clone().text());const row=await start.json();
- const path='/api/uploads/'+row.id;
+ assert.equal(row.event,'General upload');
+ const path='/api/uploads/'+row.id;assert.equal(row.partUploadBase,path+'/part/');
  const signed=await (await post(path+'/sign',{partNumber:1})).json();assert.equal(signed.acknowledgedByWorker,true);
  const good={'origin':frontend,'access-control-request-method':'PUT'};
  const preflight=await request(signed.url,{method:'OPTIONS',headers:good});assert.equal(preflight.status,204);assert.equal(preflight.headers.get('access-control-allow-origin'),frontend);
@@ -24,7 +25,7 @@ test('password-free pilot: binding transport, safe CORS, resume, original bytes 
  assert.equal(upload.headers.get('access-control-allow-origin'),frontend);
  const recovered=await (await request('/api/uploads')).json();assert.equal(recovered.uploads.find(r=>r.id===row.id).uploaded_bytes,chunk);
  const incomplete=await post(path+'/complete');assert.equal(incomplete.status,409);
- const second=await (await post(path+'/sign',{partNumber:2})).json();assert.equal((await request(second.url,{method:'PUT',body:data.subarray(chunk)})).status,200);
+ assert.equal((await request(row.partUploadBase+'2',{method:'PUT',body:data.subarray(chunk)})).status,200);
  assert.equal((await post(path+'/complete')).status,200);
  const url=(await (await request('/api/files/'+row.id+'/url')).json()).url;
  const downloaded=await request(url,{headers:{origin:frontend}});assert.equal(downloaded.status,200);assert.equal(downloaded.headers.get('access-control-allow-origin'),frontend);assert.equal(sha(Buffer.from(await downloaded.arrayBuffer())),sha(data));
