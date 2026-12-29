@@ -10,6 +10,7 @@
     "APP_ENV":"production",
     "GUEST_TEST_MODE":"true",
     "STORAGE_CAP":"9500000000",
+    "GUEST_STORAGE_CAP":"9500000000",
     "R2_BUCKET_NAME":"snappy-media",
     "PUBLIC_WORKER_ORIGIN":"https://snappy-production.divyaprakash1215.workers.dev",
     "RETENTION_DAYS":"7",
