@@ -20,10 +20,10 @@ jobs:
       - name: Verify password-free pilot against disposable storage
         run: |
           npx wrangler d1 migrations apply DB --local --persist-to .wrangler/pilot-test
-          npx wrangler dev --local --ip 127.0.0.1 --port 8788 --persist-to .wrangler/pilot-test --var GUEST_TEST_MODE:true > pilot.log 2>&1 &
+          npx wrangler dev --local --ip 127.0.0.1 --port 8788 --persist-to .wrangler/pilot-test --var GUEST_TEST_MODE:true --var GUEST_STORAGE_CAP:9500000000 > pilot.log 2>&1 &
           trap 'kill $! 2>/dev/null || true' EXIT
           for i in {1..40}; do curl -sf http://127.0.0.1:8788/api/health && break; sleep 1; done
-          TEST_GUEST_URL=http://127.0.0.1:8788 node --test tests/guest.test.js
+          TEST_GUEST_CAP=9500000000 TEST_GUEST_URL=http://127.0.0.1:8788 node --test tests/guest.test.js
   deploy-pilot:
     needs: verify
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
