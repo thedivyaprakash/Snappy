@@ -36,3 +36,13 @@ input.sr-only{position:absolute!important;width:1px!important;height:1px!importa
 .upload-content .page-head{margin-bottom:12px}.upload-content .page-head p{font-size:13px}.simple-upload{gap:12px}.send-card{padding:16px;gap:12px}.send-heading h2{font-size:18px}.send-heading p{font-size:13px}.send-actions{gap:8px}.send-actions .btn{font-size:14px;min-height:54px;padding:10px 8px}.send-actions .btn svg{flex-shrink:0}.send-card .optional-fields{gap:10px}.simple-upload .queue-row{display:grid;grid-template-columns:20px minmax(0,1fr) auto 44px;column-gap:6px;row-gap:2px}.simple-upload .queue-row .icon-btn[aria-label="Toggle priority"]{grid-column:3;grid-row:2;justify-self:end}.simple-upload .queue-row .icon-btn[title="Cancel upload"]{grid-column:4;grid-row:1 / span 2;align-self:center}.simple-upload .queue-row .grow{min-width:0}.simple-upload .queue-status{max-width:95px;min-width:0}.simple-upload .queue-status .pill{font-size:10px}.simple-upload .queue-row strong{overflow-wrap:anywhere;white-space:normal}.simple-upload .queue-scroll{max-height:none}.simple-upload .queue-toolbar .text-btn{min-height:44px}.simple-upload .empty{padding:20px 8px}.advanced-transfer{padding:8px 15px}
 }
 @media(max-width:350px){.send-actions .btn{font-size:13px;gap:5px}.mobile-quick-nav button{font-size:12px;gap:5px}.simple-upload .queue-row{grid-template-columns:18px minmax(0,1fr) 75px 44px}}
+
+/* Stable touch controls and compact metadata on mobile. */
+.send-card .optional-fields{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:10px;align-items:start}
+.send-card .optional-fields input[type=date]{min-width:0;max-width:100%;padding-inline:8px}
+.send-card .optional-fields textarea{min-height:46px;resize:vertical}
+.toast{pointer-events:none}.toast .icon-btn{pointer-events:auto}
+button:not(:disabled):active{filter:brightness(.94);transform:translateY(1px)}
+@media(max-width:720px){.send-card .optional-fields label{font-size:12px}.send-card .optional-fields input[type=date]{font-size:16px}.send-card .optional-fields textarea{font-size:16px}.file-cell{max-width:200px}}
+
+@media(max-width:720px){.toast{top:8px;bottom:auto;right:10px;max-width:calc(100% - 20px)}}
